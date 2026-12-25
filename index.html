@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PPT Pilot - ระบบติดตามรถนำร่อง Phanpattana Transport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .ppt-gradient {
+            background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 55%, #0284c7 100%);
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="min-h-screen flex justify-center bg-slate-200">
+    <div class="w-full max-w-md min-h-screen bg-slate-50 shadow-2xl flex flex-col relative overflow-x-hidden">
+
+        <!-- ส่วนหัว (Header) -->
+        <header class="ppt-gradient text-white px-4 pt-4 pb-4 rounded-b-3xl shadow-lg sticky top-0 z-30">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center font-extrabold text-sm border border-white/20 shrink-0">
+                        PPT
+                    </div>
+                    <div class="min-w-0">
+                        <h1 class="text-sm font-extrabold tracking-tight truncate">Phanpattana Transport</h1>
+                        <p class="text-[11px] text-blue-100 truncate">นำร่อง 1 คัน • บล 4821 เชียงราย</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <span id="sync-status-pill" class="inline-flex items-center gap-1.5 text-[10px] font-semibold bg-white/15 px-2.5 py-1 rounded-full border border-white/20">
+                        <span class="w-1.5 h-1.5 bg-amber-300 rounded-full animate-pulse"></span>โหมดพร้อมใช้
+                    </span>
+                    <button id="btn-logout" onclick="logoutToLogin()" class="hidden text-[11px] font-bold bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full transition">
+                        ออก
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- พื้นที่เนื้อหาหลัก -->
+        <main class="flex-1 px-4 py-4 pb-20 space-y-4 overflow-y-auto no-scrollbar">
+
+            <!-- 0. หน้าเข้าสู่ระบบแยกบทบาท -->
+            <section id="view-login" class="space-y-4 pt-1">
+                <div class="bg-white p-5 rounded-3xl shadow-sm border border-blue-100 text-center space-y-2">
+                    <div class="w-14 h-14 mx-auto bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center">
+                        <i data-lucide="shield-check" class="w-7 h-7"></i>
+                    </div>
+                    <h2 class="text-lg font-extrabold text-slate-800">เข้าสู่ระบบ PPT Pilot</h2>
+                    <p class="text-xs text-slate-500">เลือกบทบาทของคุณเพื่อเข้าใช้งานหน้าจอที่ตรงกับหน้าที่</p>
+                </div>
+
+                <!-- ตั้งค่าฐานข้อมูลกลาง (Firebase Firestore) -->
+                <div class="bg-white border border-indigo-100 p-4 rounded-2xl shadow-sm space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                <i data-lucide="database" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                                ฐานข้อมูลกลาง (ซิงก์ข้ามเครื่อง)
+                            </p>
+                            <p id="cloud-config-status" class="text-[10px] text-slate-500 truncate">ยังไม่ตั้งค่ากุญแจคลาวด์ • กำลังใช้โหมดสำรองในเครื่อง</p>
+                        </div>
+                        <button onclick="toggleCloudConfigPanel()" class="text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-xl transition shrink-0">
+                            ตั้งค่า
+                        </button>
+                    </div>
+                    <div id="cloud-config-panel" class="hidden space-y-2 pt-2 border-t border-slate-100">
+                        <textarea id="firebase-config-input" rows="4" placeholder='วาง JSON ของ firebaseConfig เช่น {"apiKey":"...","projectId":"ppt-pilot",...}' class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        <div class="flex gap-2">
+                            <button onclick="saveAndConnectCloud()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 rounded-xl transition">
+                                บันทึก & เชื่อมต่อคลาวด์
+                            </button>
+                            <button onclick="clearCloudConfig()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2 rounded-xl transition">
+                                ล้างค่า
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 1. ลูกค้าทั่วไป -->
+                <button onclick="loginAsCustomer()" class="w-full bg-white hover:bg-blue-50 border border-blue-100 p-4 rounded-2xl shadow-sm flex items-center justify-between transition active:scale-[0.98]">
+                    <div class="flex items-center gap-3 text-left">
+                        <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
+                            <i data-lucide="package-search" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-slate-800">ลูกค้าทั่วไป</p>
+                            <p class="text-[11px] text-slate-500">ติดตามสถานะรถและพัสดุ (ไม่ต้องใช้ PIN)</p>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400"></i>
+                </button>
+
+                <!-- 2. เสมียน PPT -->
+                <div class="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm space-y-2.5">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                            <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-slate-800">เสมียน PPT</p>
+                            <p class="text-[11px] text-slate-500">ดูภาพรวมรถ บันทึกเที่ยว ตรวจน้ำมัน & รูปส่งของ</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="owner-pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="PIN (เริ่มต้น: 1234)" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <button onclick="loginWithPin('owner')" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded-xl transition">
+                            เข้าใช้งาน
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3. คนขับรถ PPT -->
+                <div class="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm space-y-2.5">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                            <i data-lucide="truck" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-slate-800">คนขับรถ PPT (บล 4821)</p>
+                            <p class="text-[11px] text-slate-500">บันทึกเติมน้ำมัน • ถ่ายรูปส่งของ • จัดการร้านค้า</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="driver-pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="PIN (เริ่มต้น: 0000)" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <button onclick="loginWithPin('driver')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl transition">
+                            เข้าใช้งาน
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 1. มุมมองลูกค้า -->
+            <section id="view-customer" class="hidden space-y-3">
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-blue-100 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full">รถนำร่อง บล 4821</span>
+                        <span id="customer-status-badge" class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">กำลังวิ่งส่งของ</span>
+                    </div>
+                    <p id="customer-route-text" class="text-sm font-bold text-slate-800">เชียงราย → อ.พาน (สายหลัก)</p>
+                    <p id="customer-eta-text" class="text-xs text-slate-500">อัปเดตล่าสุด: กำลังซิงก์ข้อมูล</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-2">
+                    <h3 class="text-xs font-bold text-slate-800">หลักฐานการส่งของล่าสุด</h3>
+                    <div id="customer-delivery-preview" class="text-xs text-slate-500">ยังไม่มีรายการส่งของ</div>
+                </div>
+            </section>
+
+            <!-- 2. มุมมองเสมียน PPT -->
+            <section id="view-owner" class="hidden space-y-3">
+                <div class="grid grid-cols-3 gap-2">
+                    <div class="bg-white p-3 rounded-2xl border border-slate-200 text-center">
+                        <p class="text-[10px] text-slate-500">ยอดน้ำมันรวม</p>
+                        <p id="owner-total-fuel" class="text-sm font-extrabold text-blue-700">0 บ.</p>
+                    </div>
+                    <div class="bg-white p-3 rounded-2xl border border-slate-200 text-center">
+                        <p class="text-[10px] text-slate-500">ส่งของแล้ว</p>
+                        <p id="owner-delivery-count" class="text-sm font-extrabold text-emerald-700">0 บิล</p>
+                    </div>
+                    <div class="bg-white p-3 rounded-2xl border border-slate-200 text-center">
+                        <p class="text-[10px] text-slate-500">บันทึกเที่ยว</p>
+                        <p id="owner-trip-count" class="text-sm font-extrabold text-indigo-700">0 เที่ยว</p>
+                    </div>
+                </div>
+
+                <!-- บันทึกเที่ยววิ่ง -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                    <h3 class="text-xs font-bold text-slate-800">บันทึกเที่ยววิ่งใหม่ (เสมียน PPT)</h3>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input id="trip-route" type="text" placeholder="เส้นทาง เช่น เชียงราย-พาน" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                        <input id="trip-note" type="text" placeholder="หมายเหตุ / จำนวนลัง" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                    </div>
+                    <button onclick="addTripLog()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 rounded-xl transition">
+                        บันทึกเที่ยววิ่ง
+                    </button>
+                    <div id="owner-trip-list" class="space-y-1.5 pt-1 text-xs"></div>
+                </div>
+
+                <!-- ตรวจประวัติเติมน้ำมัน -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-2">
+                    <h3 class="text-xs font-bold text-slate-800">ประวัติการเติมน้ำมัน (สดจากคนขับรถ PPT)</h3>
+                    <div id="owner-fuel-list" class="space-y-1.5 text-xs"></div>
+                </div>
+
+                <!-- ตรวจหลักฐานส่งของ -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-2">
+                    <h3 class="text-xs font-bold text-slate-800">หลักฐานการส่งของ</h3>
+                    <div id="owner-delivery-list" class="space-y-2 text-xs"></div>
+                </div>
+            </section>
+
+            <!-- 3. มุมมองคนขับรถ PPT -->
+            <section id="view-driver" class="hidden space-y-3">
+                <!-- ฟอร์มเติมน้ำมัน -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                    <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <i data-lucide="fuel" class="w-4 h-4 text-amber-600"></i>
+                        บันทึกเติมน้ำมัน (คนขับรถ PPT)
+                    </h3>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input id="fuel-station" type="text" placeholder="ชื่อปั๊ม เช่น ปตท.พาน" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                        <input id="fuel-amount" type="number" inputmode="decimal" placeholder="ยอดเงิน (บาท)" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                    </div>
+                    <button onclick="addFuelLog()" class="w-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold py-2.5 rounded-xl transition">
+                        บันทึกบิลน้ำมัน
+                    </button>
+                    <div id="driver-fuel-list" class="space-y-1.5 text-xs"></div>
+                </div>
+
+                <!-- ฟอร์มส่งของ + แนบรูป -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                    <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <i data-lucide="camera" class="w-4 h-4 text-emerald-600"></i>
+                        บันทึกส่งของ & ถ่ายรูปยืนยัน
+                    </h3>
+                    <input id="delivery-shop" type="text" placeholder="ชื่อร้านค้า / ลูกค้า" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                    <input id="delivery-photo" type="file" accept="image/*" capture="environment" class="w-full text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 file:font-bold">
+                    <button onclick="addDeliveryLog()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl transition">
+                        ยืนยันส่งของ
+                    </button>
+                    <div id="driver-delivery-list" class="space-y-2 text-xs"></div>
+                </div>
+
+                <!-- ร้านค้าประจำ -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                    <h3 class="text-xs font-bold text-slate-800">ร้านค้าประจำบนเส้นทาง</h3>
+                    <div class="flex gap-2">
+                        <input id="shop-name-input" type="text" placeholder="เพิ่มชื่อร้านค้า" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                        <button onclick="addSavedShop()" class="bg-blue-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">เพิ่ม</button>
+                    </div>
+                    <div id="driver-shop-list" class="flex flex-wrap gap-1.5 text-xs"></div>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- Toast แจ้งเตือน -->
+        <div id="toast-box" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900/95 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl opacity-0 pointer-events-none transition-all duration-200 z-50 max-w-[90vw] truncate"></div>
+    </div>
+
+    <!-- Firebase SDK (ES Module) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, onSnapshot, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        lucide.createIcons();
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'ppt-pilot-1truck';
+        const hasFirebaseEnv = typeof __firebase_config !== 'undefined' && __firebase_config;
+        const CLOUD_CONFIG_KEY = `ppt_pilot_firebase_config_${appId}`;
+        const LOCAL_BACKUP_KEY = `ppt_pilot_local_backup_${appId}`;
+
+        let db = null;
+        let auth = null;
+        let cloudReady = false;
+        let currentUser = null;
+        let cloudListenersStarted = false;
+
+        const state = {
+            role: 'login',
+            isIdle: false,
+            isLicensePlugged: true,
+            gpsIndex: 0,
+            fuelLogs: [],
+            deliveryLogs: [],
+            tripLogs: [],
+            savedShops: ['ร้านโชห่วยคุณกมล (พาน)', 'มินิมาร์ทป้าแดง (แม่ลาว)']
+        };
+
+        const gpsRoutePoints = [
+            { label: 'เชียงราย → อ.พาน (สายหลัก)', eta: 'ถึงจุดหมายใน ~25 นาที' },
+            { label: 'แยกแม่ลาว • ถนนพหลโยธิน', eta: 'ถึงจุดหมายใน ~18 นาที' },
+            { label: 'ตัวเมือง อ.พาน • เขตส่งของ', eta: 'กำลังทยอยส่งของ' }
+        ];
+
+        window.showToast = function(msg) {
+            const box = document.getElementById('toast-box');
+            if (!box) return;
+            box.textContent = msg;
+            box.classList.remove('opacity-0');
+            box.classList.add('opacity-100');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                box.classList.remove('opacity-100');
+                box.classList.add('opacity-0');
+            }, 2600);
+        };
+
+        function saveLocalBackup() {
+            try {
+                localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify({
+                    isIdle: state.isIdle,
+                    isLicensePlugged: state.isLicensePlugged,
+                    gpsIndex: state.gpsIndex,
+                    fuelLogs: state.fuelLogs,
+                    deliveryLogs: state.deliveryLogs,
+                    tripLogs: state.tripLogs,
+                    savedShops: state.savedShops
+                }));
+            } catch (e) {
+                console.warn('Local backup error:', e);
+            }
+        }
+
+        function loadLocalBackup() {
+            try {
+                const raw = localStorage.getItem(LOCAL_BACKUP_KEY);
+                if (!raw) return;
+                const data = JSON.parse(raw);
+                if (typeof data.isIdle === 'boolean') state.isIdle = data.isIdle;
+                if (typeof data.isLicensePlugged === 'boolean') state.isLicensePlugged = data.isLicensePlugged;
+                if (typeof data.gpsIndex === 'number') state.gpsIndex = data.gpsIndex;
+                if (Array.isArray(data.fuelLogs)) state.fuelLogs = data.fuelLogs;
+                if (Array.isArray(data.deliveryLogs)) state.deliveryLogs = data.deliveryLogs;
+                if (Array.isArray(data.tripLogs)) state.tripLogs = data.tripLogs;
+                if (Array.isArray(data.savedShops) && data.savedShops.length) state.savedShops = data.savedShops;
+            } catch (e) {
+                console.warn('Load local backup error:', e);
+            }
+        }
+
+        function updateSyncPill(modeText, isCloud) {
+            const pill = document.getElementById('sync-status-pill');
+            if (!pill) return;
+            pill.innerHTML = `<span class="w-1.5 h-1.5 ${isCloud ? 'bg-emerald-300' : 'bg-amber-300'} rounded-full animate-pulse"></span>${modeText}`;
+        }
+
+        function getSavedFirebaseConfig() {
+            if (hasFirebaseEnv) {
+                try { return JSON.parse(__firebase_config); } catch (e) {}
+            }
+            try {
+                const raw = localStorage.getItem(CLOUD_CONFIG_KEY);
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function updateCloudConfigStatusText(connected, projectId = '') {
+            const el = document.getElementById('cloud-config-status');
+            if (!el) return;
+            if (connected) {
+                el.textContent = `เชื่อมต่อฐานข้อมูลกลางแล้ว${projectId ? ` (${projectId})` : ''} • ซิงก์สดข้ามเครื่อง`;
+                el.className = 'text-[10px] text-emerald-700 font-semibold truncate';
+            } else {
+                el.textContent = 'ยังไม่ตั้งค่ากุญแจคลาวด์ • กำลังใช้โหมดสำรองในเครื่อง';
+                el.className = 'text-[10px] text-slate-500 truncate';
+            }
+        }
+
+        window.toggleCloudConfigPanel = function() {
+            const panel = document.getElementById('cloud-config-panel');
+            const input = document.getElementById('firebase-config-input');
+            if (!panel) return;
+            panel.classList.toggle('hidden');
+            if (!panel.classList.contains('hidden') && input && !input.value.trim()) {
+                const existing = getSavedFirebaseConfig();
+                if (existing) input.value = JSON.stringify(existing, null, 2);
+            }
+        };
+
+        function parseFirebaseConfigInput(rawText) {
+            const trimmed = rawText.trim();
+            if (!trimmed) return null;
+            const jsonMatch = trimmed.match(/\{[\s\S]*\}/);
+            const candidate = jsonMatch ? jsonMatch[0] : trimmed;
+            try {
+                return JSON.parse(candidate);
+            } catch (_) {
+                const normalized = candidate
+                    .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+                    .replace(/'/g, '"')
+                    .replace(/,\s*}/g, '}');
+                return JSON.parse(normalized);
+            }
+        }
+
+        window.saveAndConnectCloud = async function() {
+            const input = document.getElementById('firebase-config-input');
+            try {
+                const cfg = parseFirebaseConfigInput(input ? input.value : '');
+                if (!cfg || !cfg.apiKey || !cfg.projectId) {
+                    return window.showToast('รูปแบบกุญแจไม่ครบ (ต้องมี apiKey และ projectId)');
+                }
+                localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cfg));
+                await connectCloud(cfg);
+                document.getElementById('cloud-config-panel').classList.add('hidden');
+                window.showToast('เชื่อมต่อฐานข้อมูลกลางสำเร็จแล้ว!');
+            } catch (err) {
+                console.warn('Parse firebaseConfig error:', err);
+                window.showToast('อ่านกุญแจไม่สำเร็จ ตรวจสอบรูปแบบอีกครั้ง');
+            }
+        };
+
+        window.clearCloudConfig = function() {
+            localStorage.removeItem(CLOUD_CONFIG_KEY);
+            const input = document.getElementById('firebase-config-input');
+            if (input) input.value = '';
+            cloudReady = false;
+            updateSyncPill('โหมดพร้อมใช้', false);
+            updateCloudConfigStatusText(false);
+            window.showToast('ล้างค่ากุญแจคลาวด์แล้ว');
+        };
+
+        function setRoleView(role) {
+            state.role = role;
+            ['login', 'customer', 'owner', 'driver'].forEach(r => {
+                const el = document.getElementById(`view-${r}`);
+                if (el) el.classList.toggle('hidden', r !== role);
+            });
+            const logoutBtn = document.getElementById('btn-logout');
+            if (logoutBtn) logoutBtn.classList.toggle('hidden', role === 'login');
+        }
+
+        window.loginAsCustomer = () => setRoleView('customer');
+        window.logoutToLogin = () => setRoleView('login');
+
+        window.loginWithPin = function(role) {
+            const inputId = role === 'owner' ? 'owner-pin-input' : 'driver-pin-input';
+            const expected = role === 'owner' ? '1234' : '0000';
+            const val = (document.getElementById(inputId)?.value || '').trim();
+            if (val !== expected) {
+                return window.showToast(`PIN ไม่ถูกต้อง (ลอง ${expected})`);
+            }
+            document.getElementById(inputId).value = '';
+            setRoleView(role);
+            window.showToast(role === 'owner' ? 'เข้าสู่โหมดเสมียน PPT' : 'เข้าสู่โหมดคนขับรถ PPT');
+        };
+
+        async function pushCloudDoc(colName, payload) {
+            if (!cloudReady || !db || !currentUser) return;
+            try {
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', colName), payload);
+            } catch (e) {
+                console.warn(`Cloud push ${colName} error:`, e);
+            }
+        }
+
+        window.addFuelLog = async function() {
+            const station = (document.getElementById('fuel-station')?.value || '').trim() || 'ปั๊มน้ำมันทั่วไป';
+            const amount = Number(document.getElementById('fuel-amount')?.value || 0);
+            if (!amount || amount <= 0) return window.showToast('กรุณากรอกยอดเงินน้ำมัน');
+            const entry = { station, amount, time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) };
+            state.fuelLogs.unshift(entry);
+            saveLocalBackup();
+            renderFuelLogs();
+            await pushCloudDoc('fuel_logs', entry);
+            document.getElementById('fuel-station').value = '';
+            document.getElementById('fuel-amount').value = '';
+            window.showToast('บันทึกบิลน้ำมันแล้ว');
+        };
+
+        window.addDeliveryLog = async function() {
+            const shop = (document.getElementById('delivery-shop')?.value || '').trim() || 'ร้านค้าลูกค้า';
+            const fileInput = document.getElementById('delivery-photo');
+            const file = fileInput?.files?.[0];
+            const photoName = file ? file.name : 'ยืนยันด้วยลายเซ็น/จุดส่ง';
+            const entry = { shop, photoName, time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) };
+            state.deliveryLogs.unshift(entry);
+            saveLocalBackup();
+            renderDeliveryLogs();
+            await pushCloudDoc('delivery_logs', entry);
+            document.getElementById('delivery-shop').value = '';
+            if (fileInput) fileInput.value = '';
+            window.showToast('บันทึกการส่งของแล้ว');
+        };
+
+        window.addTripLog = async function() {
+            const route = (document.getElementById('trip-route')?.value || '').trim() || 'เชียงราย-พาน';
+            const note = (document.getElementById('trip-note')?.value || '').trim() || 'เที่ยวปกติ';
+            const entry = { route, note, time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) };
+            state.tripLogs.unshift(entry);
+            saveLocalBackup();
+            renderTripLogs();
+            await pushCloudDoc('trip_logs', entry);
+            document.getElementById('trip-route').value = '';
+            document.getElementById('trip-note').value = '';
+            window.showToast('บันทึกเที่ยววิ่งแล้ว');
+        };
+
+        window.addSavedShop = async function() {
+            const name = (document.getElementById('shop-name-input')?.value || '').trim();
+            if (!name) return;
+            state.savedShops.unshift(name);
+            saveLocalBackup();
+            renderSavedShops();
+            await pushCloudDoc('saved_shops', { name });
+            document.getElementById('shop-name-input').value = '';
+            window.showToast('เพิ่มร้านค้าประจำแล้ว');
+        };
+
+        function renderFuelLogs() {
+            const total = state.fuelLogs.reduce((s, x) => s + Number(x.amount || 0), 0);
+            const totalEl = document.getElementById('owner-total-fuel');
+            if (totalEl) totalEl.textContent = `${total.toLocaleString()} บ.`;
+
+            const html = state.fuelLogs.length
+                ? state.fuelLogs.map(x => `<div class="p-2.5 bg-slate-50 rounded-xl flex justify-between"><span><b>${x.station}</b> (${x.time})</span><span class="font-bold text-amber-700">${Number(x.amount).toLocaleString()} บ.</span></div>`).join('')
+                : '<p class="text-slate-400">ยังไม่มีบันทึกน้ำมัน</p>';
+            if (document.getElementById('driver-fuel-list')) document.getElementById('driver-fuel-list').innerHTML = html;
+            if (document.getElementById('owner-fuel-list')) document.getElementById('owner-fuel-list').innerHTML = html;
+        }
+
+        function renderDeliveryLogs() {
+            const countEl = document.getElementById('owner-delivery-count');
+            if (countEl) countEl.textContent = `${state.deliveryLogs.length} บิล`;
+
+            const html = state.deliveryLogs.length
+                ? state.deliveryLogs.map(x => `<div class="p-2.5 bg-emerald-50/70 rounded-xl flex justify-between items-center"><div><p class="font-bold text-slate-800">${x.shop}</p><p class="text-[10px] text-slate-500">${x.photoName} • ${x.time}</p></div><span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">ส่งแล้ว</span></div>`).join('')
+                : '<p class="text-slate-400">ยังไม่มีรายการส่งของ</p>';
+            if (document.getElementById('driver-delivery-list')) document.getElementById('driver-delivery-list').innerHTML = html;
+            if (document.getElementById('owner-delivery-list')) document.getElementById('owner-delivery-list').innerHTML = html;
+            if (document.getElementById('customer-delivery-preview')) {
+                document.getElementById('customer-delivery-preview').innerHTML = state.deliveryLogs.length
+                    ? `ส่งล่าสุดที่ <b>${state.deliveryLogs[0].shop}</b> (${state.deliveryLogs[0].time})`
+                    : 'ยังไม่มีรายการส่งของ';
+            }
+        }
+
+        function renderTripLogs() {
+            const countEl = document.getElementById('owner-trip-count');
+            if (countEl) countEl.textContent = `${state.tripLogs.length} เที่ยว`;
+            const listEl = document.getElementById('owner-trip-list');
+            if (!listEl) return;
+            listEl.innerHTML = state.tripLogs.length
+                ? state.tripLogs.map(x => `<div class="p-2 bg-indigo-50/70 rounded-xl flex justify-between"><span><b>${x.route}</b> — ${x.note}</span><span class="text-slate-500">${x.time}</span></div>`).join('')
+                : '<p class="text-slate-400">ยังไม่มีบันทึกเที่ยว</p>';
+        }
+
+        function renderSavedShops() {
+            const el = document.getElementById('driver-shop-list');
+            if (!el) return;
+            el.innerHTML = state.savedShops.map(name => `<span class="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-full font-medium">${name}</span>`).join('');
+        }
+
+        function renderAll() {
+            const pt = gpsRoutePoints[state.gpsIndex] || gpsRoutePoints[0];
+            const routeEl = document.getElementById('customer-route-text');
+            const etaEl = document.getElementById('customer-eta-text');
+            if (routeEl) routeEl.textContent = pt.label;
+            if (etaEl) etaEl.textContent = `${pt.eta} • ${cloudReady ? 'ซิงก์คลาวด์สด' : 'โหมดสำรองในเครื่อง'}`;
+            renderFuelLogs();
+            renderDeliveryLogs();
+            renderTripLogs();
+            renderSavedShops();
+        }
+
+        async function connectCloud(firebaseConfig) {
+            if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) return;
+            try {
+                const app = initializeApp(firebaseConfig, `ppt-${firebaseConfig.projectId}`);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+                if (!currentUser) return;
+                cloudReady = true;
+                updateSyncPill('คลาวด์สด', true);
+                updateCloudConfigStatusText(true, firebaseConfig.projectId);
+                renderAll();
+
+                if (cloudListenersStarted) return;
+                cloudListenersStarted = true;
+
+                const bindCol = (colName, targetKey, renderer, mapFn = d => d) => {
+                    const ref = collection(db, 'artifacts', appId, 'public', 'data', colName);
+                    onSnapshot(ref, (snap) => {
+                        const docs = snap.docs.map(d => mapFn({ id: d.id, ...d.data() }));
+                        if (docs.length > 0) {
+                            state[targetKey] = docs;
+                            saveLocalBackup();
+                            renderer();
+                        }
+                    }, (err) => console.warn(`${colName} snapshot error:`, err));
+                };
+
+                bindCol('fuel_logs', 'fuelLogs', renderFuelLogs);
+                bindCol('delivery_logs', 'deliveryLogs', renderDeliveryLogs);
+                bindCol('trip_logs', 'tripLogs', renderTripLogs);
+                bindCol('saved_shops', 'savedShops', renderSavedShops, d => d.name || d.id);
+            } catch (err) {
+                console.warn('Running with local backup only:', err);
+                cloudReady = false;
+                updateSyncPill('สำรองในเครื่อง', false);
+                updateCloudConfigStatusText(false);
+            }
+        }
+
+        async function initApp() {
+            loadLocalBackup();
+            renderAll();
+            updateSyncPill('โหมดพร้อมใช้', false);
+            updateCloudConfigStatusText(false);
+
+            const savedConfig = getSavedFirebaseConfig();
+            if (savedConfig) {
+                await connectCloud(savedConfig);
+            }
+        }
+
+        initApp();
+    </script>
+</body>
+</html>
